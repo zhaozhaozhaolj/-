@@ -1,0 +1,83 @@
+.MODEL SMALL
+.STACK 100H
+.DATA
+    ; 提示信息
+    PROMPT DB 'Input 16-bit binary (e.g. 1101101010110011): $'
+    RESULT DB 0DH,0AH,'Binary: .... -> Hex: $' ; 输出格式
+    ; 十六进制对照表（0~F的ASCII）
+    HEX_TABLE DB '0123456789ABCDEF'
+    ; 二进制输入缓冲区（16位+1位结束符）
+    BIN_BUF DB 17    ; 最大输入16字符（+1位实际长度）
+            DB ?     ; 实际输入长度
+            DB 17 DUP(0) ; 存储输入的二进制串
+    ; 存储转换后的4位十六进制结果
+    HEX_RES DB 4 DUP(0), '$'
+
+.CODE
+MAIN PROC
+    MOV AX, @DATA
+    MOV DS, AX
+
+    ; 1. 显示输入提示
+    LEA DX, PROMPT
+    MOV AH, 09H
+    INT 21H
+
+    ; 2. 读取16位二进制输入
+    LEA DX, BIN_BUF
+    MOV AH, 0AH
+    INT 21H
+
+    ; 3. 调用子程序：二进制转十六进制
+    CALL BIN2HEX
+
+    ; 4. 显示结果
+    LEA DX, RESULT
+    MOV AH, 09H
+    INT 21H
+    ; 输出转换后的十六进制
+    LEA DX, HEX_RES
+    MOV AH, 09H
+    INT 21H
+
+    ; 程序退出
+    MOV AH, 4CH
+    INT 21H
+MAIN ENDP
+
+
+; --------------------------
+; 子程序：BIN2HEX
+; 功能：将16位二进制串转4位十六进制（查表法+XLAT）
+; 输入：BIN_BUF（存储16位二进制串）
+; 输出：HEX_RES（存储4位十六进制结果）
+; --------------------------
+BIN2HEX PROC
+    LEA SI, BIN_BUF+2 ; SI指向二进制串起始（跳过缓冲区前2字节）
+    LEA DI, HEX_RES   ; DI指向十六进制结果存储区
+    MOV CX, 4         ; 16位→4组4位，循环4次
+
+BIN_LOOP:
+    MOV BX, 0         ; BX存储当前4位二进制的数值
+    MOV DX, 4         ; 每组处理4位二进制
+
+BIT_LOOP:
+    MOV AL, [SI]      ; 取当前二进制位（'0'或'1'）
+    SUB AL, '0'       ; 转成数值0/1
+    SHL BX, 1         ; BX左移1位，准备存下一位
+    OR BL, AL         ; 将当前位存入BX最低位
+    INC SI            ; 下一个二进制位
+    DEC DX
+    JNZ BIT_LOOP      ; 处理完4位则退出
+
+    ; 查表法（XLAT）：将4位数值转十六进制字符
+    LEA BX, HEX_TABLE ; BX指向十六进制对照表首地址
+    MOV AL, BL        ; AL=4位数值（0~15）
+    XLAT              ; 查表：AL = HEX_TABLE[AL]
+    MOV [DI], AL      ; 存到结果区
+    INC DI            ; 下一个十六进制位
+    LOOP BIN_LOOP     ; 处理完4组则退出
+    RET
+BIN2HEX ENDP
+
+END MAIN
